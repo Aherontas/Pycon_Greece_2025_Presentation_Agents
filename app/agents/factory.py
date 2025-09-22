@@ -22,6 +22,9 @@ class AgentFactory:
         api_key = settings.llm_api_key or settings.openai_api_key
         if api_key:
             os.environ["OPENAI_API_KEY"] = api_key
+        # If a custom base URL is provided (e.g., local OpenAI-compatible server), set it
+        if settings.llm_api_base_url:
+            os.environ["OPENAI_BASE_URL"] = settings.llm_api_base_url
 
     def create_agent(self, system_prompt: str) -> Agent:
         """Creates a new Pydantic-AI Agent with all tools registered."""
@@ -31,17 +34,8 @@ class AgentFactory:
             base_url=settings.llm_api_base_url,
         )
 
-        llm_engine_kwargs = {}
-        if settings.llm_api_base_url:
-            llm_engine_kwargs["base_url"] = settings.llm_api_base_url
-
-        # For OpenAI-compatible APIs, we can still use the OpenAI model class
-        # but point it to a different base URL.
-        llm = OpenAIModel(
-            api_key=settings.llm_api_key or settings.openai_api_key,
-            engine_kwargs=llm_engine_kwargs,
-            model=settings.llm_model_name,
-        )
+        # Construct the OpenAI model using environment variables for API key and base URL
+        llm = OpenAIModel(settings.llm_model_name)
 
         agent = Agent(
             model=llm,
@@ -60,10 +54,14 @@ class AgentFactory:
             if not client:
                 return {"error": "Brave Search MCP client not available"}
             try:
-                return await client.call_tool(
+                response = await client.call_tool(
                     "brave_web_search",
                     {"query": query, "freshness": freshness, "count": BRAVE_WEB_SEARCH_LIMIT},
                 )
+                # Unwrap {"result": ...} payloads if present
+                if isinstance(response, dict) and "result" in response:
+                    return response["result"]
+                return response
             except Exception as e:
                 logger.error(f"Brave search failed: {e}")
                 return {"error": "mcp_connection_failed", "details": str(e)}
@@ -79,9 +77,12 @@ class AgentFactory:
             try:
                 type_map = {"top": "topstories", "new": "newstories", "best": "beststories"}
                 hn_story_type = type_map.get(story_type.lower(), story_type)
-                return await client.call_tool(
+                response = await client.call_tool(
                     "get_stories", {"story_type": hn_story_type, "limit": limit}
                 )
+                if isinstance(response, dict) and "result" in response:
+                    return response["result"]
+                return response
             except Exception as e:
                 logger.error(f"Hacker News fetch failed: {e}")
                 return {"error": "mcp_connection_failed", "details": str(e)}
@@ -95,9 +96,12 @@ class AgentFactory:
             if not client:
                 return {"error": "GitHub MCP client not available"}
             try:
-                return await client.call_tool(
+                response = await client.call_tool(
                     "search_repositories", {"query": query, "sort": sort, "per_page": limit}
                 )
+                if isinstance(response, dict) and "result" in response:
+                    return response["result"]
+                return response
             except Exception as e:
                 logger.error(f"GitHub search failed: {e}")
                 return {"error": str(e)}
@@ -109,7 +113,10 @@ class AgentFactory:
             if not client:
                 return {"error": "GitHub MCP client not available"}
             try:
-                return await client.call_tool("get_repository", {"owner": owner, "repo": repo})
+                response = await client.call_tool("get_repository", {"owner": owner, "repo": repo})
+                if isinstance(response, dict) and "result" in response:
+                    return response["result"]
+                return response
             except Exception as e:
                 logger.error(f"GitHub repo details fetch failed: {e}")
                 return {"error": str(e)}

@@ -1531,7 +1531,8 @@ class EntryAgent:
                 {
                     "query": search_terms,
                     "freshness": "pm",  # Past month for recent results
-                    "count": BRAVE_WEB_SEARCH_LIMIT,
+                    # Use requested limit, falling back to settings.web_search_limit
+                    "count": max(1, min(limit or settings.web_search_limit, 50)),
                 },
             )
 
@@ -1576,6 +1577,9 @@ class EntryAgent:
                     "source": "brave_search",
                     "score": score,
                     "timestamp": datetime.utcnow().isoformat(),  # Temporary, will be replaced by date extractor
+                    # Pass through original date fields so DateExtractor can parse them
+                    "published": item.get("published"),
+                    "age": item.get("age"),
                     "description": item.get(
                         "description",
                         f"Web search result for: {search_terms}",

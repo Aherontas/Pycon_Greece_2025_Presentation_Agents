@@ -166,7 +166,32 @@ class DateExtractor:
             return None
 
         # Clean the date string
+        original = date_str
         date_str = date_str.strip().replace("T", " ").replace("Z", "")
+
+        # Handle relative formats like "3 days ago", "2 weeks ago", "6 hours ago"
+        rel = date_str.lower()
+        try:
+            m = re.match(r"^(\d+)\s+(minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years)\s+ago$", rel)
+            if m:
+                qty = int(m.group(1))
+                unit = m.group(2)
+                now = datetime.now()
+                if unit.startswith("minute"):
+                    return now - timedelta(minutes=qty)
+                if unit.startswith("hour"):
+                    return now - timedelta(hours=qty)
+                if unit.startswith("day"):
+                    return now - timedelta(days=qty)
+                if unit.startswith("week"):
+                    return now - timedelta(weeks=qty)
+                if unit.startswith("month"):
+                    return now - timedelta(days=30 * qty)
+                if unit.startswith("year"):
+                    return now - timedelta(days=365 * qty)
+        except Exception:
+            # Fall back to normal parsing below
+            pass
 
         try:
             # Use dateutil parser for flexible parsing
